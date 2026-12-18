@@ -79,3 +79,11 @@ risk:
   max_positions: 3
   daily_loss_limit: 0.03
   max_consecutive_losses: 5
+
+backtest:
+  initial_equity: 3000
+  fee_taker: 0.0005         # 0,05% mỗi lần khớp
+  slippage: 0.0003
+  include_funding: true
+  warmup: 300               # số nến đầu chỉ để tính chỉ báo
+  oos_fraction: 0.3         # 30% cuối là out-of-sample
