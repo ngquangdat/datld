@@ -250,11 +250,11 @@ def cmd_run(cfg: dict, args: argparse.Namespace) -> int:
             ex.rules_map = public.symbol_rules()
         except Exception as exc:  # noqa: BLE001
             log.warning("Không lấy được exchangeInfo, dùng luật mặc định: %s", exc)
-        db = f"{cfg['data']['dir']}/bot-paper.db"
+        db = default_db(cfg, "paper")
     else:
         ex = make_exchange(cfg)
         ex.sync_time()
-        db = f"{cfg['data']['dir']}/bot-{cfg['exchange']['env']}.db"
+        db = default_db(cfg, "live")
     token, chat = secret("TELEGRAM_BOT_TOKEN"), secret("TELEGRAM_CHAT_ID")
     notifier = TelegramNotifier(token, chat) if token and chat else Notifier()
     if not token:
@@ -266,6 +266,26 @@ def cmd_run(cfg: dict, args: argparse.Namespace) -> int:
         print(engine.status_text())
         return 0
     engine.run(poll_seconds=float(cfg.get("engine", {}).get("poll_seconds", 60)))
+    return 0
+
+
+def default_db(cfg: dict, mode: str | None = None) -> str:
+    mode = mode or cfg["mode"]
+    name = "bot-paper.db" if mode == "paper" else f"bot-{cfg['exchange']['env']}.db"
+    return f"{cfg['data']['dir']}/{name}"
+
+
+def cmd_dashboard(cfg: dict, args: argparse.Namespace) -> int:
+    """Màn hình tổng hợp (web, chỉ đọc)."""
+    from .dashboard import serve
+    from .envfile import load_env, secret
+
+    load_env(cfg.get("env_file", ".env"))
+    dcfg = cfg.get("dashboard") or {}
+    db = args.db or default_db(cfg, "paper" if cfg["mode"] == "backtest" else None)
+    serve(db, host=args.host or dcfg.get("host", "127.0.0.1"), port=args.port or int(dcfg.get("port", 8080)),
+          token=secret("DASHBOARD_TOKEN"), tz_name=dcfg.get("timezone", "Asia/Ho_Chi_Minh"),
+          allow_open=args.allow_open)
     return 0
 
 
@@ -321,6 +341,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--mode", choices=["paper", "live"], help="ghi đè mode trong config")
     p.add_argument("--once", action="store_true", help="chạy một vòng rồi thoát (để kiểm tra)")
 
+    p = sub.add_parser("dashboard", help="màn hình tổng hợp trên trình duyệt (chỉ đọc)")
+    p.add_argument("--db", help="mặc định theo mode/env trong config")
+    p.add_argument("--host")
+    p.add_argument("--port", type=int)
+    p.add_argument("--allow-open", action="store_true",
+                   help="cho phép nghe ngoài 127.0.0.1 không cần token (chỉ dùng trong Docker khi cổng chỉ mở cho localhost)")
+
     args = parser.parse_args(argv)
     logging.basicConfig(
         level=logging.DEBUG if args.verbose else logging.INFO,
@@ -329,7 +356,8 @@ def main(argv: list[str] | None = None) -> int:
     cfg = load_config(args.config)
     handlers = {"download": cmd_download, "indicators": cmd_indicators, "signals": cmd_signals,
                 "backtest": cmd_backtest, "compare": cmd_compare, "trapstudy": cmd_trapstudy,
-                "preflight": cmd_preflight, "run": cmd_run}
+                "preflight": cmd_preflight, "run": cmd_run,
+                "dashboard": cmd_dashboard}
     return handlers[args.command](cfg, args)
 
 

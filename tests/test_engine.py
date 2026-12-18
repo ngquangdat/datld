@@ -80,6 +80,9 @@ def test_processes_each_candle_once(setup):
     mk.advance()
     eng.step()
     assert len(calls) == 2
+    snap = store.get("snapshot")
+    assert snap["equity"] == 3000 and snap["positions"] == []
+    assert len(store.equity_history()) == 2
 
 
 def test_entry_then_sl_hit_records_loss(setup):

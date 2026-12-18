@@ -94,3 +94,8 @@ engine:
   poll_seconds: 60          # mỗi phút đồng bộ với sàn và kiểm tra nến mới
   history: 1000             # số nến lấy mỗi lần để tính chỉ báo (EMA200, Ichimoku cần đủ dài)
   min_candles: 300
+
+dashboard:
+  host: 127.0.0.1           # chỉ máy này xem được; xem từ xa dùng SSH tunnel hoặc DASHBOARD_TOKEN
+  port: 8080
+  timezone: Asia/Ho_Chi_Minh

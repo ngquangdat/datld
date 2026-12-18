@@ -132,6 +132,30 @@ python -m bot --config config/local.yaml run          # chạy liên tục
 Bot gửi: vào/đóng lệnh (giá, SL, TP, rủi ro, lý do), cảnh báo (thiếu SL, vị thế lạ, lỗi), báo cáo cuối ngày UTC,
 nhịp tim mỗi 6 giờ.
 
+### Màn hình tổng hợp (dashboard)
+
+```bash
+python -m bot --config config/local.yaml dashboard      # mở http://127.0.0.1:8080
+```
+
+Trang web chỉ đọc database của bot, không đặt lệnh, và tự làm mới mỗi phút. Trang gồm:
+- Trạng thái bot (đang chạy, tạm dừng, hay mất kết nối khi quá 5 phút không có cập nhật).
+- Các ô số liệu: vốn, lãi/lỗ hôm nay, lãi tạm tính, tổng lãi/lỗ, tỷ lệ thắng, profit factor, R trung bình,
+  sụt giảm lớn nhất, chuỗi thua.
+- Đường vốn và lãi/lỗ 30 ngày, rê chuột hoặc chạm để xem giá trị.
+- Vị thế đang mở (SL, TP, lãi tạm tính), lệnh đã đóng gần đây.
+- Lý do tín hiệu bị chặn và nhật ký quyết định.
+
+Xem từ điện thoại hoặc máy khác:
+- **SSH tunnel (khuyên dùng)**: chạy `ssh -L 8080:127.0.0.1:8080 user@ip-vps`, rồi mở `http://127.0.0.1:8080`.
+  Trên Android có thể dùng app Termux hoặc JuiceSSH.
+- **Hoặc token**: đặt `DASHBOARD_TOKEN=<chuỗi dài ngẫu nhiên>` trong `.env`, chạy với `--host 0.0.0.0`,
+  rồi mở `http://ip-vps:8080/?token=<chuỗi>`. Kết nối là HTTP thường (không mã hoá), nên chỉ dùng khi chấp nhận
+  rủi ro đó. Nếu dùng, nên đặt sau HTTPS (ví dụ Caddy).
+
+Với Docker, `docker compose up -d` chạy cả bot lẫn dashboard. Cổng 8080 chỉ mở cho chính VPS (`127.0.0.1`),
+nên xem bằng SSH tunnel như trên.
+
 ### Chạy trên VPS bằng Docker
 
 ```bash
@@ -178,6 +202,7 @@ bot/
   store/               # SQLite: lệnh, quyết định, thống kê ngày
   notifier/            # Telegram: thông báo và lệnh điều khiển
   engine.py            # vòng chạy: nến đóng → quyết định → rủi ro → đặt lệnh
+  dashboard.py         # màn hình tổng hợp (web, chỉ đọc)
   __main__.py          # dòng lệnh
 config/default.yaml
 tests/
