@@ -89,3 +89,8 @@ backtest:
   include_funding: true
   warmup: 300               # số nến đầu chỉ để tính chỉ báo
   oos_fraction: 0.3         # 30% cuối là out-of-sample
+
+engine:
+  poll_seconds: 60          # mỗi phút đồng bộ với sàn và kiểm tra nến mới
+  history: 1000             # số nến lấy mỗi lần để tính chỉ báo (EMA200, Ichimoku cần đủ dài)
+  min_candles: 300

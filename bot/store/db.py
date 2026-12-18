@@ -74,6 +74,10 @@ class Store:
         rows = self.conn.execute("SELECT * FROM trades WHERE status = 'open'").fetchall()
         return {r["symbol"]: dict(r) for r in rows}
 
+    def trade(self, trade_id: int) -> dict | None:
+        r = self.conn.execute("SELECT * FROM trades WHERE id = ?", (trade_id,)).fetchone()
+        return dict(r) if r else None
+
     def trades(self, since_ms: int = 0) -> list[dict]:
         rows = self.conn.execute("SELECT * FROM trades WHERE entry_time >= ? ORDER BY id", (since_ms,)).fetchall()
         return [dict(r) for r in rows]
