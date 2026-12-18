@@ -56,6 +56,8 @@ def validate(cfg: dict[str, Any]) -> None:
         errors.append(f"mode phải là một trong {sorted(VALID_MODES)}")
     if cfg.get("exchange", {}).get("env") not in VALID_ENVS:
         errors.append(f"exchange.env phải là một trong {sorted(VALID_ENVS)}")
+    if cfg.get("exchange", {}).get("env") == "mainnet" and cfg.get("mode") != "live":
+        errors.append("exchange.env: mainnet chỉ dùng với mode: live (tiền thật)")
     if cfg.get("timeframe") not in VALID_TIMEFRAMES:
         errors.append(f"timeframe không hợp lệ: {cfg.get('timeframe')!r}")
     symbols = cfg.get("symbols")
