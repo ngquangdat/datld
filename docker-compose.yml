@@ -9,3 +9,14 @@ services:
     logging:
       driver: json-file
       options: {max-size: "10m", max-file: "5"}
+
+  dashboard:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    command: ["python", "-m", "bot", "--config", "config/local.yaml", "dashboard", "--host", "0.0.0.0", "--allow-open"]
+    ports:
+      - "127.0.0.1:8080:8080"            # chỉ mở cho chính VPS; xem từ điện thoại qua SSH tunnel
+    volumes:
+      - ./data:/app/data:ro
+      - ./config/local.yaml:/app/config/local.yaml:ro

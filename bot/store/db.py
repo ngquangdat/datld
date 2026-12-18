@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS daily_stats (
   date TEXT PRIMARY KEY, start_equity REAL, end_equity REAL, trades INTEGER DEFAULT 0, wins INTEGER DEFAULT 0,
   pnl REAL DEFAULT 0, halted INTEGER DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS equity_snapshots (time INTEGER PRIMARY KEY, equity REAL);
 CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT);
 """
 
@@ -42,8 +43,13 @@ def now_ms() -> int:
 
 
 class Store:
-    def __init__(self, path: str | Path = "data/bot.db"):
+    def __init__(self, path: str | Path = "data/bot.db", readonly: bool = False):
         self.path = Path(path)
+        if readonly:
+            # dashboard: chỉ đọc, không tạo bảng, không khoá ghi của bot
+            self.conn = sqlite3.connect(f"file:{self.path.resolve()}?mode=ro", uri=True, check_same_thread=False)
+            self.conn.row_factory = sqlite3.Row
+            return
         if str(path) != ":memory:":
             self.path.parent.mkdir(parents=True, exist_ok=True)
         self.conn = sqlite3.connect(str(path), check_same_thread=False)
@@ -90,7 +96,7 @@ class Store:
 
     # ------------------------------------------------------------ quyết định
     def log_decision(self, candle_ms: int, symbol: str, decision, action: str) -> None:
-        checks = json.dumps([{"rule": c.rule, "role": c.role, "passed": c.passed, "detail": c.detail}
+        checks = json.dumps([{"rule": c.rule, "role": c.role, "passed": None if c.passed is None else bool(c.passed), "detail": c.detail}
                              for c in decision.checks], ensure_ascii=False)
         self._exec(
             "INSERT INTO decisions (candle_time, symbol, trigger, side, score, blocked_by, checks, action) "
@@ -109,6 +115,16 @@ class Store:
     def day(self, date: str) -> dict | None:
         r = self.conn.execute("SELECT * FROM daily_stats WHERE date = ?", (date,)).fetchone()
         return dict(r) if r else None
+
+    def snapshot_equity(self, time_ms: int, equity: float) -> None:
+        self._exec("INSERT OR REPLACE INTO equity_snapshots VALUES (?, ?)", (time_ms, equity))
+
+    def equity_history(self) -> list[tuple[int, float]]:
+        try:
+            rows = self.conn.execute("SELECT time, equity FROM equity_snapshots ORDER BY time").fetchall()
+        except sqlite3.OperationalError:  # database cũ chưa có bảng này
+            return []
+        return [(r[0], r[1]) for r in rows]
 
     def get(self, key: str, default: Any = None) -> Any:
         r = self.conn.execute("SELECT value FROM kv WHERE key = ?", (key,)).fetchone()

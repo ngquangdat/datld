@@ -173,7 +173,28 @@ class Engine:
                 self.store.set(self._last_key(sym), int(df.index[-1].timestamp() * 1000))
 
         self._heartbeat(now)
+        self._snapshot(now, equity, bool(fresh))
         self._save_state()
+
+    def _snapshot(self, now: int, equity: float, new_candle: bool) -> None:
+        """Ảnh chụp trạng thái cho màn hình tổng hợp (python -m bot dashboard)."""
+        trades = self.store.open_trades()
+        pos = []
+        for sym, p in self.ex.positions().items():
+            tr = trades.get(sym)
+            pos.append({"symbol": sym, "side": p.side, "qty": abs(p.qty), "entry": p.entry_price,
+                        "mark": p.mark_price, "unrealized": p.unrealized, "bot": tr is not None,
+                        "sl": tr["sl"] if tr else None, "tp": tr["tp"] if tr else None,
+                        "risk": tr["risk_usd"] if tr else None, "trigger": tr["trigger"] if tr else ""})
+        self.store.set("snapshot", {
+            "time": now, "equity": equity, "mode": self.cfg.get("mode"), "exchange": getattr(self.ex, "name", "?"),
+            "symbols": self.symbols, "timeframe": self.tf, "paused": self.state.paused,
+            "signal_only": self.signal_only, "realized_today": self.state.realized_today,
+            "day_start_equity": self.state.day_start_equity, "consecutive_losses": self.state.consecutive_losses,
+            "positions": pos,
+        })
+        if new_candle or not self.store.equity_history():
+            self.store.snapshot_equity(now, equity)
 
     # ------------------------------------------------------------ quyết định
     def _on_new_candle(self, symbol: str, df: pd.DataFrame, foreign: set[str]) -> None:
