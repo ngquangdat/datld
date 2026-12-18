@@ -3,14 +3,14 @@
 Bot giao dịch Binance USDS-M Futures theo chỉ báo kỹ thuật, tự viết bằng Python.
 Thiết kế đầy đủ: tài liệu "Thiết kế kiến trúc bot trading futures".
 
-**Trạng thái: mốc 1 (dữ liệu + chỉ báo).** Chưa có phần đặt lệnh; chưa cần API key.
+**Trạng thái: mốc 2 (chiến lược + quản lý rủi ro + kiểm tra trap).** Chưa có backtest và phần đặt lệnh; chưa cần API key.
 
 ## Cài đặt
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
-pytest            # 36 test, không cần mạng
+pytest            # 65 test, không cần mạng
 ```
 
 ## Tải dữ liệu
@@ -41,6 +41,26 @@ python -m bot indicators --symbol BTCUSDT --all --save btc_1h_indicators.csv
 `--all` tính cả chỉ báo đang để `role: "off"`. Bật/tắt chỉ báo trong `config/default.yaml`
 mục `features`: `gate` (bắt buộc), `score` (điểm xác nhận), `"off"` (tắt; nhớ để trong ngoặc kép).
 
+## Xem tín hiệu chiến lược
+
+```bash
+python -m bot signals --symbol BTCUSDT                    # 2.000 nến gần nhất, kích hoạt MACD
+python -m bot signals --symbol BTCUSDT --trigger breakout  # kích hoạt bằng nến bùng nổ + kiểm tra trap
+python -m bot signals --symbol BTCUSDT --explain           # chấm từng quy luật ở nến cuối cho cả Long và Short
+```
+
+Lệnh in số lần kích hoạt, số lần đủ điều kiện vào lệnh, các điều kiện chặn nhiều nhất và lý do của từng tín hiệu.
+Funding và OI được ghép vào nến nếu đã tải; thiếu dữ liệu thì quy luật đó được bỏ qua (ghi "bỏ qua").
+
+### Cấu hình quyết định (`config/default.yaml`)
+
+- `rules`: từng quy luật với `role` (`gate` bắt buộc, `score` cộng điểm, `"off"`) và `group`.
+  Mỗi group tối đa 1 điểm; vào lệnh khi qua mọi `gate` và điểm >= `strategy.min_score`.
+- `strategy.trigger`: `macd` (histogram đổi dấu) hoặc `breakout` (nến bùng nổ).
+- `trap_check.entry_mode`: `early` (vào ngay nến bùng nổ), `wait` (chờ N nến xác nhận), `split` (50% + 50%).
+- `risk`: 1% vốn mỗi lệnh, SL 1,5×ATR, TP 3×ATR, đòn bẩy tối đa 5x, lỗ ngày 3%, 5 lệnh thua liên tiếp.
+  Trần cứng trong code: rủi ro ≤ 2%, đòn bẩy ≤ 10x.
+
 ## Chỉ báo có sẵn
 
 EMA, MACD, Ichimoku, VWAP, RSI, Stochastic RSI, CCI, ATR, ADX, Bollinger Bands (kèm độ rộng và thứ hạng
@@ -60,6 +80,8 @@ bot/
   config.py            # đọc và kiểm tra YAML
   data/                # tải dữ liệu Binance, lưu CSV nén
   indicators/          # chỉ báo, hàm thuần, không gọi mạng
+  strategy/            # 4 cửa lọc, quy luật VPA, kiểm tra trap
+  risk/                # khối lượng lệnh, giới hạn ngày / chuỗi thua
   __main__.py          # dòng lệnh
 config/default.yaml
 tests/
