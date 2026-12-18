@@ -29,13 +29,14 @@ class PaperExchange:
         self._ids = itertools.count(1)
         self.candles_source = candles_source   # hàm (symbol, interval, limit) -> DataFrame
         self.fail_next_stop = 0                # để test: số lần đặt SL tiếp theo sẽ lỗi
+        self.rules_map: dict[str, SymbolRules] = {}  # luật riêng từng cặp (lấy từ exchangeInfo mainnet)
 
     # thông tin
     def preflight_info(self):
         return {"hedge_mode": False, "multi_assets": False}
 
     def symbol_rules(self, symbol):
-        return self.rules
+        return self.rules_map.get(symbol, self.rules)
 
     def klines(self, symbol, interval, limit=400):
         if self.candles_source is None:
@@ -108,6 +109,27 @@ class PaperExchange:
     def realized_since(self, symbol, start_ms):
         rows = [f for f in self.fills if f["symbol"] == symbol and f["time"] >= start_ms]
         return (sum(f["realized"] for f in rows), sum(f["fee"] for f in rows), rows[-1]["price"] if rows else 0.0)
+
+    # lưu / khôi phục (để paper trading chạy tiếp sau khi khởi động lại)
+    def dump(self) -> dict:
+        return {
+            "cash": self.cash,
+            "marks": self.marks,
+            "pos": {s: [p.qty, p.entry_price] for s, p in self.pos.items()},
+            "stops": {s: [[o.algo_id, o.client_id, o.side, o.type, o.trigger_price] for o in v]
+                      for s, v in self.stops.items()},
+            "fills": self.fills[-500:],
+            "next_id": next(self._ids),
+        }
+
+    def load(self, d: dict) -> None:
+        self.cash = float(d["cash"])
+        self.marks = {k: float(v) for k, v in d.get("marks", {}).items()}
+        self.pos = {s: PositionInfo(s, q, e) for s, (q, e) in d.get("pos", {}).items()}
+        self.stops = {s: [AlgoOrder(a, c, s, side, typ, tp) for a, c, side, typ, tp in v]
+                      for s, v in d.get("stops", {}).items()}
+        self.fills = list(d.get("fills", []))
+        self._ids = itertools.count(int(d.get("next_id", 1)))
 
     # mô phỏng thị trường
     def set_mark(self, symbol, price):

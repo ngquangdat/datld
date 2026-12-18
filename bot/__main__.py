@@ -226,6 +226,49 @@ def cmd_preflight(cfg: dict, args: argparse.Namespace) -> int:
     return 0 if ok else 1
 
 
+def cmd_run(cfg: dict, args: argparse.Namespace) -> int:
+    """Chạy bot liên tục: paper (giả lập, giá thật) hoặc live (testnet/mainnet theo exchange.env)."""
+    from .engine import Engine
+    from .envfile import load_env, secret
+    from .exchange import PaperExchange
+    from .notifier import Notifier, TelegramNotifier
+    from .store import Store
+
+    load_env(cfg.get("env_file", ".env"))
+    mode = args.mode or cfg["mode"]
+    if mode not in ("paper", "live"):
+        print("Đặt mode: paper hoặc live (trong config hoặc --mode) để chạy bot")
+        return 2
+    cfg = dict(cfg, mode=mode)
+    public = BinancePublic()
+    if mode == "paper":
+        bt = cfg.get("backtest", {})
+        ex = PaperExchange(equity=float(bt.get("initial_equity", 3000)), fee=float(bt.get("fee_taker", 0.0005)),
+                           slippage=float(bt.get("slippage", 0.0003)),
+                           candles_source=lambda s, iv, limit: public.recent_klines(s, iv, limit))
+        try:
+            ex.rules_map = public.symbol_rules()
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Không lấy được exchangeInfo, dùng luật mặc định: %s", exc)
+        db = f"{cfg['data']['dir']}/bot-paper.db"
+    else:
+        ex = make_exchange(cfg)
+        ex.sync_time()
+        db = f"{cfg['data']['dir']}/bot-{cfg['exchange']['env']}.db"
+    token, chat = secret("TELEGRAM_BOT_TOKEN"), secret("TELEGRAM_CHAT_ID")
+    notifier = TelegramNotifier(token, chat) if token and chat else Notifier()
+    if not token:
+        log.warning("Chưa cấu hình Telegram, thông báo chỉ ghi vào log")
+    engine = Engine(cfg, ex, Store(db), notifier, public=public)
+    if args.once:
+        engine.start()
+        engine.step()
+        print(engine.status_text())
+        return 0
+    engine.run(poll_seconds=float(cfg.get("engine", {}).get("poll_seconds", 60)))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="bot", description="Bot giao dịch Binance Futures")
     parser.add_argument("--config", help="file YAML ghi đè config/default.yaml")
@@ -274,6 +317,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--symbols", nargs="+")
     p.add_argument("--set-leverage", action="store_true", help="đặt ISOLATED và đòn bẩy theo risk.max_leverage")
 
+    p = sub.add_parser("run", help="chạy bot liên tục (paper hoặc live)")
+    p.add_argument("--mode", choices=["paper", "live"], help="ghi đè mode trong config")
+    p.add_argument("--once", action="store_true", help="chạy một vòng rồi thoát (để kiểm tra)")
+
     args = parser.parse_args(argv)
     logging.basicConfig(
         level=logging.DEBUG if args.verbose else logging.INFO,
@@ -282,7 +329,7 @@ def main(argv: list[str] | None = None) -> int:
     cfg = load_config(args.config)
     handlers = {"download": cmd_download, "indicators": cmd_indicators, "signals": cmd_signals,
                 "backtest": cmd_backtest, "compare": cmd_compare, "trapstudy": cmd_trapstudy,
-                "preflight": cmd_preflight}
+                "preflight": cmd_preflight, "run": cmd_run}
     return handlers[args.command](cfg, args)
 
 

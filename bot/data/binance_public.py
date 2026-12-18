@@ -220,6 +220,41 @@ class BinancePublic:
         out = pd.concat(frames).sort_index()
         return out[~out.index.duplicated(keep="last")]
 
+    # ------------------------------------------------- Dữ liệu gần đây (bot chạy)
+    def symbol_rules(self) -> dict:
+        """Luật giao dịch mọi cặp từ /fapi/v1/exchangeInfo (dùng cho paper trading)."""
+        from ..risk import SymbolRules
+
+        out = {}
+        for s in self._get_json("/fapi/v1/exchangeInfo", {})["symbols"]:
+            f = {x["filterType"]: x for x in s["filters"]}
+            lot = f.get("MARKET_LOT_SIZE", f.get("LOT_SIZE"))
+            if not lot or "PRICE_FILTER" not in f:
+                continue
+            out[s["symbol"]] = SymbolRules(step_size=float(lot["stepSize"]), tick_size=float(f["PRICE_FILTER"]["tickSize"]),
+                                           min_qty=float(lot["minQty"]),
+                                           min_notional=float(f.get("MIN_NOTIONAL", {}).get("notional", 5)))
+        return out
+
+    def recent_klines(self, symbol: str, interval: str, limit: int) -> pd.DataFrame:
+        """``limit`` nến đã đóng gần nhất."""
+        now = int(time.time() * 1000)
+        return self.klines(symbol, interval, now - (limit + 1) * INTERVAL_MS[interval], now_ms=now)
+
+    def open_interest_recent(self, symbol: str, period: str, limit: int = 500) -> pd.DataFrame:
+        """OI gần đây từ /futures/data/openInterestHist (Binance chỉ giữ 30 ngày).
+
+        Trả về cùng tên cột với file metrics (``sum_open_interest``) để dùng chung ``attach_metrics``.
+        """
+        rows = self._get_json("/futures/data/openInterestHist",
+                              {"symbol": symbol, "period": period, "limit": min(limit, 500)})
+        if not rows:
+            return pd.DataFrame()
+        df = pd.DataFrame(rows)
+        df["create_time"] = pd.to_datetime(df["timestamp"].astype("int64"), unit="ms", utc=True)
+        df["sum_open_interest"] = df["sumOpenInterest"].astype(float)
+        return df.set_index("create_time")[["sum_open_interest"]].sort_index()
+
 
 def klines_to_frame(rows: list[list]) -> pd.DataFrame:
     if not rows:

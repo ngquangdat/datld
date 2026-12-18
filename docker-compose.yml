@@ -1,0 +1,11 @@
+services:
+  bot:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./data:/app/data                 # SQLite, nến: giữ lại khi cập nhật bot
+      - ./config/local.yaml:/app/config/local.yaml:ro
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "5"}

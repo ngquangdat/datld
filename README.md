@@ -103,6 +103,54 @@ An toàn:
 - Dời SL: đặt SL mới trước rồi mới huỷ SL cũ, không có lúc nào vị thế thiếu SL.
 - Mỗi lần chạy, bot đồng bộ với sàn: lệnh đã đóng trên sàn được ghi lãi/lỗ; vị thế thiếu SL được đặt lại.
 
+## Chạy bot (mốc 5)
+
+Thứ tự nên đi: **paper → testnet → (chỉ khi bạn quyết định) tiền thật**.
+
+```bash
+cp config/local.example.yaml config/local.yaml     # chỉnh mode, cặp, rủi ro
+python -m bot --config config/local.yaml run --once   # chạy thử một vòng rồi thoát
+python -m bot --config config/local.yaml run          # chạy liên tục
+```
+
+- `mode: paper`: giá thật từ Binance, lệnh khớp giả lập trong máy, vốn ảo 3.000 USDT. Không cần API key.
+  Trạng thái lưu ở `data/bot-paper.db`, khởi động lại vẫn giữ vị thế giả lập.
+- `mode: live` + `exchange.env: testnet`: đặt lệnh thật trên testnet (tiền ảo). Cần API key testnet trong `.env`,
+  chạy `python -m bot preflight` trước.
+- `signal_only: true`: chỉ gửi tín hiệu, không đặt lệnh.
+- Mỗi phút bot đồng bộ với sàn; khi nến đóng thì ra quyết định. Mọi quyết định (kể cả bị chặn và lý do)
+  lưu trong bảng `decisions` của SQLite.
+- Giới hạn: lỗ 3% trong ngày thì ngừng mở lệnh tới ngày UTC sau; thua 5 lệnh liên tiếp thì tạm dừng tới khi gửi `/resume`.
+
+### Telegram
+
+1. Nhắn @BotFather, tạo bot, lấy token → `TELEGRAM_BOT_TOKEN` trong `.env`.
+2. Nhắn một tin bất kỳ cho bot vừa tạo, mở `https://api.telegram.org/bot<TOKEN>/getUpdates`, lấy `chat.id`
+   → `TELEGRAM_CHAT_ID`.
+3. Bot chỉ nhận lệnh từ đúng chat ID này: `/status`, `/pause`, `/resume`, `/closeall`, `/help`.
+
+Bot gửi: vào/đóng lệnh (giá, SL, TP, rủi ro, lý do), cảnh báo (thiếu SL, vị thế lạ, lỗi), báo cáo cuối ngày UTC,
+nhịp tim mỗi 6 giờ.
+
+### Chạy trên VPS bằng Docker
+
+```bash
+git clone https://github.com/ngquangdat/datld.git && cd datld
+cp config/.env.example .env && nano .env              # API key testnet, Telegram
+cp config/local.example.yaml config/local.yaml
+docker compose up -d --build
+docker compose logs -f bot
+```
+
+`restart: unless-stopped` tự chạy lại khi VPS khởi động lại. Thư mục `data/` giữ database giữa các lần cập nhật.
+Cập nhật code: `git pull && docker compose up -d --build`.
+
+### Tiền thật (mốc 6, chưa bật)
+
+Cần đủ ba điều: `mode: live`, `exchange.env: mainnet` trong `config/local.yaml`, và `CONFIRM_LIVE=yes` trong `.env`.
+Chỉ làm sau khi backtest out-of-sample và ít nhất 2–4 tuần testnet cho kết quả chấp nhận được.
+API key thật: chỉ bật Futures, **tắt rút tiền**, giới hạn IP của VPS.
+
 ## Chỉ báo có sẵn
 
 EMA, MACD, Ichimoku, VWAP, RSI, Stochastic RSI, CCI, ATR, ADX, Bollinger Bands (kèm độ rộng và thứ hạng
@@ -128,6 +176,8 @@ bot/
   exchange/            # Binance REST có ký (testnet/mainnet) và sàn giả lập paper
   executor/            # vào/đóng lệnh, SL/TP, dời SL, đồng bộ với sàn
   store/               # SQLite: lệnh, quyết định, thống kê ngày
+  notifier/            # Telegram: thông báo và lệnh điều khiển
+  engine.py            # vòng chạy: nến đóng → quyết định → rủi ro → đặt lệnh
   __main__.py          # dòng lệnh
 config/default.yaml
 tests/

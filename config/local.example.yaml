@@ -1,0 +1,10 @@
+# Sao chép thành config/local.yaml rồi chỉnh. File này ghi đè config/default.yaml.
+mode: paper               # paper: giả lập trên giá thật | live: đặt lệnh thật trên sàn theo exchange.env
+signal_only: false        # true: chỉ gửi tín hiệu Telegram, không đặt lệnh
+exchange:
+  env: testnet            # giữ testnet cho tới khi bạn quyết định chạy tiền thật
+symbols: [BTCUSDT, ETHUSDT]
+timeframe: 1h
+risk:
+  risk_per_trade: 0.01    # 1% vốn mỗi lệnh (tối đa 2%, khoá cứng trong code)
+  max_leverage: 5         # tối đa 10x, khoá cứng trong code
