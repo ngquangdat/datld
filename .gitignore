@@ -1,7 +1,7 @@
 __pycache__/
 *.pyc
 .env
-data/
+/data/
 reports/
 *.db
 .pytest_cache/
