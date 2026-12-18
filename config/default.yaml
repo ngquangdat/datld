@@ -2,7 +2,9 @@
 mode: backtest            # backtest | paper | live
 signal_only: false
 exchange:
-  env: testnet            # testnet | mainnet (chỉ dùng cho giao dịch; dữ liệu thị trường luôn lấy từ mainnet)
+  env: testnet            # testnet | mainnet. Mainnet cần thêm mode: live và CONFIRM_LIVE=yes trong .env
+  sl_retries: 3           # đặt SL lỗi quá số lần này thì đóng vị thế ngay
+env_file: .env
 symbols: [BTCUSDT, ETHUSDT]
 timeframe: 1h
 

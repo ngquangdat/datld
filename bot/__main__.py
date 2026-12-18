@@ -179,6 +179,53 @@ def cmd_trapstudy(cfg: dict, args: argparse.Namespace) -> int:
     return 0
 
 
+def make_exchange(cfg: dict):
+    """Tạo kết nối sàn theo config. Mainnet cần mode: live và CONFIRM_LIVE=yes."""
+    from .envfile import load_env, secret
+    from .exchange import BinanceFutures
+
+    load_env(cfg.get("env_file", ".env"))
+    env = cfg["exchange"]["env"]
+    if env == "mainnet" and (cfg.get("mode") != "live" or secret("CONFIRM_LIVE").lower() != "yes"):
+        raise SystemExit("Từ chối kết nối mainnet: cần mode: live trong config VÀ CONFIRM_LIVE=yes trong .env")
+    return BinanceFutures(secret("BINANCE_API_KEY"), secret("BINANCE_API_SECRET"), env=env)
+
+
+def cmd_preflight(cfg: dict, args: argparse.Namespace) -> int:
+    """Kiểm tra kết nối và cài đặt tài khoản, không đặt lệnh nào (trừ khi --set-leverage)."""
+    from .exchange import ExchangeError
+
+    ex = make_exchange(cfg)
+    symbols = args.symbols or cfg["symbols"]
+    ok = True
+    try:
+        ex.sync_time()
+        print(f"Sàn: {ex.name} ({ex.base}) · lệch giờ {ex.time_offset} ms")
+        info = ex.preflight_info()
+        print(f"Hedge mode: {'BẬT (cần tắt)' if info['hedge_mode'] else 'tắt'} · "
+              f"Multi-Assets: {'BẬT (cần tắt)' if info['multi_assets'] else 'tắt'}")
+        ok = not info["hedge_mode"] and not info["multi_assets"]
+        print(f"Vốn (margin balance): {ex.equity():,.2f} USDT")
+        pos = ex.positions()
+        print(f"Vị thế đang mở: {', '.join(f'{s} {p.qty:+g}' for s, p in pos.items()) or 'không có'}")
+        for s in symbols:
+            r = ex.symbol_rules(s)
+            stops = ex.open_stops(s)
+            print(f"{s}: step {r.step_size:g} · tick {r.tick_size:g} · tối thiểu {r.min_notional:g} USDT · "
+                  f"{len(stops)} lệnh SL/TP đang chờ")
+            if args.set_leverage:
+                lev = int(min(cfg["risk"].get("max_leverage", 5), 10))
+                ex.set_isolated_and_leverage(s, lev)
+                print(f"  đã đặt ISOLATED, đòn bẩy {lev}x")
+        last = ex.klines(symbols[0], cfg["timeframe"], 3)
+        print(f"Nến {cfg['timeframe']} gần nhất của {symbols[0]}: {last.index[-1]} close {last['close'].iloc[-1]:g}")
+    except ExchangeError as exc:
+        print(f"LỖI: {exc}")
+        return 1
+    print("Preflight OK" if ok else "Preflight CHƯA ĐẠT: sửa cài đặt tài khoản rồi chạy lại")
+    return 0 if ok else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="bot", description="Bot giao dịch Binance Futures")
     parser.add_argument("--config", help="file YAML ghi đè config/default.yaml")
@@ -223,6 +270,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--timeframe")
     p.add_argument("--out", default="reports/trap_events.csv")
 
+    p = sub.add_parser("preflight", help="kiểm tra API key, chế độ tài khoản, luật cặp (testnet mặc định)")
+    p.add_argument("--symbols", nargs="+")
+    p.add_argument("--set-leverage", action="store_true", help="đặt ISOLATED và đòn bẩy theo risk.max_leverage")
+
     args = parser.parse_args(argv)
     logging.basicConfig(
         level=logging.DEBUG if args.verbose else logging.INFO,
@@ -230,7 +281,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     cfg = load_config(args.config)
     handlers = {"download": cmd_download, "indicators": cmd_indicators, "signals": cmd_signals,
-                "backtest": cmd_backtest, "compare": cmd_compare, "trapstudy": cmd_trapstudy}
+                "backtest": cmd_backtest, "compare": cmd_compare, "trapstudy": cmd_trapstudy,
+                "preflight": cmd_preflight}
     return handlers[args.command](cfg, args)
 
 

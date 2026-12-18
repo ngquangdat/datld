@@ -79,6 +79,30 @@ python -m bot trapstudy                      # tỷ lệ trap sau nến bùng n�
 - `trapstudy`: tỷ lệ xác nhận / trap / chưa rõ với N = 1, 2, 3, 5 nến; chia theo mức volume, ADX, giờ, OI;
   lãi trung bình sau 12 và 24 nến (đơn vị ATR) và "chi phí chờ" xác nhận.
 
+## Kết nối Binance testnet (mốc 4)
+
+1. Tạo API key trên testnet: đăng nhập https://demo.binance.com (tài khoản Binance), vào phần API
+   Management của Futures demo và tạo key. Testnet có tiền ảo, không ảnh hưởng tài khoản thật.
+2. `cp config/.env.example .env`, điền `BINANCE_API_KEY` và `BINANCE_API_SECRET`. **Không commit `.env`.**
+3. Kiểm tra:
+
+```bash
+python -m bot preflight                  # chỉ đọc: giờ sàn, vốn, vị thế, chế độ tài khoản, luật cặp
+python -m bot preflight --set-leverage   # đặt ISOLATED và đòn bẩy = risk.max_leverage
+```
+
+Tài khoản phải ở **One-way mode** và **Single-Asset mode**; nếu không, preflight báo lỗi và bot không chạy.
+
+An toàn:
+- Mặc định `exchange.env: testnet`. Mainnet chỉ chạy khi có đủ `mode: live` trong config **và**
+  `CONFIRM_LIVE=yes` trong `.env`. Thiếu một trong hai, bot từ chối kết nối.
+- Khi tạo key thật sau này: chỉ bật Futures, **tắt rút tiền**, giới hạn IP của VPS.
+- Mọi lệnh của bot có client id bắt đầu bằng `fb-`. Vị thế đặt tay không bị bot đụng vào, chỉ báo cảnh báo.
+- SL/TP đặt bằng lệnh điều kiện trên sàn (`/fapi/v1/algoOrder`, `closePosition`, giá Mark), nên vẫn
+  hoạt động khi bot hoặc VPS tắt. Đặt SL thất bại 3 lần thì bot đóng vị thế ngay.
+- Dời SL: đặt SL mới trước rồi mới huỷ SL cũ, không có lúc nào vị thế thiếu SL.
+- Mỗi lần chạy, bot đồng bộ với sàn: lệnh đã đóng trên sàn được ghi lãi/lỗ; vị thế thiếu SL được đặt lại.
+
 ## Chỉ báo có sẵn
 
 EMA, MACD, Ichimoku, VWAP, RSI, Stochastic RSI, CCI, ATR, ADX, Bollinger Bands (kèm độ rộng và thứ hạng
@@ -100,6 +124,10 @@ bot/
   indicators/          # chỉ báo, hàm thuần, không gọi mạng
   strategy/            # 4 cửa lọc, quy luật VPA, kiểm tra trap
   risk/                # khối lượng lệnh, giới hạn ngày / chuỗi thua
+  backtest/            # mô phỏng, chỉ số, báo cáo HTML, so sánh biến thể
+  exchange/            # Binance REST có ký (testnet/mainnet) và sàn giả lập paper
+  executor/            # vào/đóng lệnh, SL/TP, dời SL, đồng bộ với sàn
+  store/               # SQLite: lệnh, quyết định, thống kê ngày
   __main__.py          # dòng lệnh
 config/default.yaml
 tests/
