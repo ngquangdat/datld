@@ -103,6 +103,82 @@ def cmd_signals(cfg: dict, args: argparse.Namespace) -> int:
     return 0
 
 
+def _market_for(cfg: dict, symbols: list[str], tf: str) -> dict:
+    store = CandleStore(cfg["data"]["dir"])
+    data = {}
+    for sym in symbols:
+        df = load_market(cfg, sym, tf)
+        if df.empty:
+            log.error("Chưa có dữ liệu %s %s, hãy chạy: python -m bot download", sym, tf)
+            continue
+        data[sym] = (df, store.load(sym, "funding"))
+    return data
+
+
+def cmd_backtest(cfg: dict, args: argparse.Namespace) -> int:
+    from .backtest import Backtester, summarize, write_report
+
+    tf = args.timeframe or cfg["timeframe"]
+    data = _market_for(cfg, args.symbols or cfg["symbols"], tf)
+    if not data:
+        return 1
+    results = []
+    for sym, (df, funding) in data.items():
+        if args.since:
+            df = df[df.index >= pd.Timestamp(args.since, tz="UTC")]
+        res = Backtester(cfg, sym).run(df, funding)
+        results.append(res)
+        s = summarize(res)
+        print(f"{sym}: {s['trades']} lệnh, thắng {s['win_rate'] * 100 if s['trades'] else 0:.1f}%, "
+              f"PF {s['profit_factor']:.2f} (OOS {s.get('pf_oos', float('nan')):.2f}), "
+              f"lợi nhuận {s['return'] * 100:.1f}%, drawdown {s['max_drawdown'] * 100:.1f}%")
+        if args.trades_csv:
+            res.trades.to_csv(f"{args.trades_csv.rstrip('/')}/{sym}_trades.csv", index=False)
+    out = write_report(results, args.out, title=f"Backtest {', '.join(data)} {tf}")
+    print(f"Báo cáo: {out}")
+    return 0
+
+
+def cmd_compare(cfg: dict, args: argparse.Namespace) -> int:
+    from .backtest import compare
+
+    tf = args.timeframe or cfg["timeframe"]
+    data = _market_for(cfg, args.symbols or cfg["symbols"], tf)
+    if not data:
+        return 1
+    table = compare(cfg, data)
+    with pd.option_context("display.width", 220, "display.max_rows", 200, "display.float_format", "{:.3f}".format):
+        print(table.to_string())
+    table.to_csv(args.out)
+    print(f"Đã lưu {args.out}")
+    return 0
+
+
+def cmd_trapstudy(cfg: dict, args: argparse.Namespace) -> int:
+    from .backtest import trap_study
+
+    tf = args.timeframe or cfg["timeframe"]
+    data = _market_for(cfg, args.symbols or cfg["symbols"], tf)
+    if not data:
+        return 1
+    frames = []
+    for sym, (df, _) in data.items():
+        out = trap_study(cfg, df)
+        print(f"\n===== {sym} =====")
+        for name, table in out.items():
+            if name == "events":
+                continue
+            print(f"\n-- {name}")
+            with pd.option_context("display.float_format", "{:.3f}".format, "display.width", 200):
+                print(table.to_string())
+        ev = out["events"].assign(symbol=sym)
+        frames.append(ev)
+    if frames and args.out:
+        pd.concat(frames).to_csv(args.out, index=False)
+        print(f"\nĐã lưu từng sự kiện vào {args.out}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="bot", description="Bot giao dịch Binance Futures")
     parser.add_argument("--config", help="file YAML ghi đè config/default.yaml")
@@ -130,13 +206,31 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--trigger", choices=["macd", "breakout"])
     p.add_argument("--explain", action="store_true", help="giải thích từng quy luật ở nến cuối")
 
+    p = sub.add_parser("backtest", help="chạy backtest và xuất báo cáo HTML")
+    p.add_argument("--symbols", nargs="+")
+    p.add_argument("--timeframe")
+    p.add_argument("--since", help="chỉ dùng dữ liệu từ ngày này")
+    p.add_argument("--out", default="reports/backtest.html")
+    p.add_argument("--trades-csv", help="thư mục lưu danh sách lệnh CSV")
+
+    p = sub.add_parser("compare", help="so sánh bật/tắt từng quy luật và cách kích hoạt")
+    p.add_argument("--symbols", nargs="+")
+    p.add_argument("--timeframe")
+    p.add_argument("--out", default="reports/compare.csv")
+
+    p = sub.add_parser("trapstudy", help="đo tỷ lệ trap sau nến bùng nổ")
+    p.add_argument("--symbols", nargs="+")
+    p.add_argument("--timeframe")
+    p.add_argument("--out", default="reports/trap_events.csv")
+
     args = parser.parse_args(argv)
     logging.basicConfig(
         level=logging.DEBUG if args.verbose else logging.INFO,
         format="%(asctime)s %(levelname)s %(message)s",
     )
     cfg = load_config(args.config)
-    handlers = {"download": cmd_download, "indicators": cmd_indicators, "signals": cmd_signals}
+    handlers = {"download": cmd_download, "indicators": cmd_indicators, "signals": cmd_signals,
+                "backtest": cmd_backtest, "compare": cmd_compare, "trapstudy": cmd_trapstudy}
     return handlers[args.command](cfg, args)
 
 

@@ -3,14 +3,14 @@
 Bot giao dịch Binance USDS-M Futures theo chỉ báo kỹ thuật, tự viết bằng Python.
 Thiết kế đầy đủ: tài liệu "Thiết kế kiến trúc bot trading futures".
 
-**Trạng thái: mốc 2 (chiến lược + quản lý rủi ro + kiểm tra trap).** Chưa có backtest và phần đặt lệnh; chưa cần API key.
+**Trạng thái: mốc 3 (backtest + nghiên cứu).** Chưa có phần đặt lệnh; chưa cần API key.
 
 ## Cài đặt
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
-pytest            # 65 test, không cần mạng
+pytest            # 77 test, không cần mạng
 ```
 
 ## Tải dữ liệu
@@ -60,6 +60,24 @@ Funding và OI được ghép vào nến nếu đã tải; thiếu dữ liệu t
 - `trap_check.entry_mode`: `early` (vào ngay nến bùng nổ), `wait` (chờ N nến xác nhận), `split` (50% + 50%).
 - `risk`: 1% vốn mỗi lệnh, SL 1,5×ATR, TP 3×ATR, đòn bẩy tối đa 5x, lỗ ngày 3%, 5 lệnh thua liên tiếp.
   Trần cứng trong code: rủi ro ≤ 2%, đòn bẩy ≤ 10x.
+
+## Backtest và nghiên cứu (mốc 3)
+
+```bash
+python -m bot backtest                       # BTCUSDT, ETHUSDT -> reports/backtest.html
+python -m bot backtest --symbols BTCUSDT --since 2024-01-01 --trades-csv reports
+python -m bot compare                        # bật/tắt từng quy luật, đổi cách kích hoạt -> reports/compare.csv
+python -m bot trapstudy                      # tỷ lệ trap sau nến bùng nổ -> reports/trap_events.csv
+```
+
+- Khớp lệnh ở giá mở cửa nến sau, cộng trượt giá 0,03%; phí 0,05% mỗi lần khớp; funding lịch sử.
+- Một nến chạm cả SL và TP thì coi như SL khớp trước; giá mở cửa vượt qua SL thì khớp ở giá mở cửa.
+- Báo cáo HTML: tổng quan (cả in-sample 70% đầu và out-of-sample 30% cuối), đường vốn, drawdown,
+  lãi/lỗ theo tháng, điều kiện chặn tín hiệu nhiều nhất, lý do thoát lệnh, 30 lệnh gần nhất.
+- `compare` đánh dấu "tốt hơn" khi biến thể có profit factor out-of-sample cao hơn baseline ≥ 0,1,
+  drawdown không tệ hơn và số lệnh không giảm quá 30%.
+- `trapstudy`: tỷ lệ xác nhận / trap / chưa rõ với N = 1, 2, 3, 5 nến; chia theo mức volume, ADX, giờ, OI;
+  lãi trung bình sau 12 và 24 nến (đơn vị ATR) và "chi phí chờ" xác nhận.
 
 ## Chỉ báo có sẵn
 
