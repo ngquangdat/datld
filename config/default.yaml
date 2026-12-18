@@ -1,0 +1,29 @@
+# Cấu hình mặc định. Xem thiết kế: mục "Lưu trạng thái và cấu hình".
+mode: backtest            # backtest | paper | live
+signal_only: false
+exchange:
+  env: testnet            # testnet | mainnet (chỉ dùng cho giao dịch; dữ liệu thị trường luôn lấy từ mainnet)
+symbols: [BTCUSDT, ETHUSDT]
+timeframe: 1h
+
+data:
+  dir: data
+  start: "2023-01-01"
+  funding: true
+  metrics: true           # OI và tỷ lệ Long/Short từ data.binance.vision
+
+# Mỗi chỉ báo: role = gate | score | off; group = nhóm thông tin (mỗi nhóm tối đa 1 phiếu).
+features:
+  ema:        {role: gate,  group: price_avg,   params: {fast: 20, slow: 50, trend: 200}}
+  ichimoku:   {role: gate,  group: price_avg,   params: {tenkan: 9, kijun: 26, senkou_b: 52, displacement: 26}}
+  macd:       {role: gate,  group: price_avg,   params: {fast: 12, slow: 26, signal: 9}}
+  rsi:        {role: gate,  group: oscillator,  params: {period: 14}}
+  adx:        {role: gate,  group: volatility,  params: {period: 14}}
+  atr:        {role: gate,  group: volatility,  params: {period: 14}}
+  bollinger:  {role: score, group: volatility,  params: {period: 20, std: 2.0, rank_window: 100}}
+  volume:     {role: score, group: volume,      params: {sma: 20, updown_window: 20}}
+  cvd:        {role: score, group: volume,      params: {window: 24}}
+  vwap:       {role: "off",  group: price_avg,   params: {anchor: W}}
+  obv:        {role: "off",  group: volume,      params: {}}
+  stoch_rsi:  {role: "off",  group: oscillator,  params: {rsi: 14, stoch: 14, k: 3, d: 3}}
+  cci:        {role: "off",  group: oscillator,  params: {period: 20}}

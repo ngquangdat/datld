@@ -1,0 +1,17 @@
+[project]
+name = "futures-bot"
+version = "0.1.0"
+description = "Bot giao dịch Binance USDS-M Futures theo chỉ báo kỹ thuật"
+requires-python = ">=3.11"
+dependencies = [
+  "pandas>=2.1",
+  "numpy>=1.26",
+  "requests>=2.31",
+  "PyYAML>=6.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
