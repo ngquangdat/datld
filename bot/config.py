@@ -44,9 +44,10 @@ def load_config(path: str | Path | None = None) -> dict[str, Any]:
 
 def _normalize(cfg: dict[str, Any]) -> None:
     # YAML 1.1 đọc chữ off (không ngoặc) thành False; coi như "off"
-    for feat in (cfg.get("features") or {}).values():
-        if isinstance(feat, dict) and feat.get("role") is False:
-            feat["role"] = "off"
+    for section in ("features", "rules"):
+        for feat in (cfg.get(section) or {}).values():
+            if isinstance(feat, dict) and feat.get("role") is False:
+                feat["role"] = "off"
 
 
 def validate(cfg: dict[str, Any]) -> None:
@@ -60,13 +61,23 @@ def validate(cfg: dict[str, Any]) -> None:
     symbols = cfg.get("symbols")
     if not symbols or not all(isinstance(s, str) and s.isupper() for s in symbols):
         errors.append("symbols phải là danh sách mã viết hoa, ví dụ [BTCUSDT]")
-    for name, feat in (cfg.get("features") or {}).items():
-        if not isinstance(feat, dict):
-            errors.append(f"features.{name} phải là một mapping")
-            continue
-        if feat.get("role") not in VALID_ROLES:
-            errors.append(f"features.{name}.role phải là một trong {sorted(VALID_ROLES)}")
-        if not feat.get("group"):
-            errors.append(f"features.{name}.group bị thiếu")
+    for section in ("features", "rules"):
+        for name, feat in (cfg.get(section) or {}).items():
+            if not isinstance(feat, dict):
+                errors.append(f"{section}.{name} phải là một mapping")
+                continue
+            if feat.get("role") not in VALID_ROLES:
+                errors.append(f"{section}.{name}.role phải là một trong {sorted(VALID_ROLES)}")
+            if not feat.get("group"):
+                errors.append(f"{section}.{name}.group bị thiếu")
+    strat = cfg.get("strategy") or {}
+    if strat and strat.get("trigger") not in {"macd", "breakout"}:
+        errors.append("strategy.trigger phải là macd hoặc breakout")
+    trap = cfg.get("trap_check") or {}
+    if trap and trap.get("entry_mode") not in {"early", "wait", "split"}:
+        errors.append("trap_check.entry_mode phải là early, wait hoặc split")
+    risk = cfg.get("risk") or {}
+    if risk and not 0 < float(risk.get("risk_per_trade", 0)) <= 0.02:
+        errors.append("risk.risk_per_trade phải trong (0, 0.02]")
     if errors:
         raise ConfigError("; ".join(errors))

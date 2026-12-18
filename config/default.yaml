@@ -27,3 +27,55 @@ features:
   obv:        {role: "off",  group: volume,      params: {}}
   stoch_rsi:  {role: "off",  group: oscillator,  params: {rsi: 14, stoch: 14, k: 3, d: 3}}
   cci:        {role: "off",  group: oscillator,  params: {period: 20}}
+
+# Quy luật dùng để ra quyết định. role: gate | score | "off"; mỗi group tối đa 1 điểm.
+rules:
+  trend_ema:      {role: gate,  group: price_avg}
+  trend_cloud:    {role: gate,  group: price_avg}
+  ema_stack:      {role: score, group: price_avg}
+  tk_cross:       {role: "off", group: price_avg}
+  adx:            {role: gate,  group: regime,      params: {min: 20}}
+  rsi:            {role: gate,  group: oscillator,  params: {long: [45, 70], short: [30, 55]}}
+  funding:        {role: gate,  group: positioning, params: {long_max: 0.0005, short_min: -0.0005}}
+  volume:         {role: score, group: volume,      params: {min_ratio: 1.5}}
+  updown_vol:     {role: score, group: volume,      params: {long_min: 1.2}}
+  cvd:            {role: score, group: volume}
+  oi:             {role: score, group: positioning, params: {lookback: 6, min_change: 0.0}}
+  bb_squeeze:     {role: score, group: volatility,  params: {max_rank: 0.2, lookback: 10}}
+  vol_divergence: {role: gate,  group: vpa,         params: {window: 20, max_ratio: 0.7}}
+  climax:         {role: gate,  group: vpa,         params: {vol_ratio: 3.0, range_atr: 2.0, trend_len: 20, cooldown: 5}}
+  absorption:     {role: gate,  group: vpa,         params: {vol_ratio: 2.5, max_body_pct: 0.3, window: 20, zone: 0.2, cooldown: 5}}
+
+strategy:
+  name: four_gate
+  trigger: macd             # macd | breakout
+  min_score: 2
+  one_vote_per_group: true
+  exit_on_cloud: true
+  breakeven_atr: 1.0        # dời SL về giá vào khi lãi >= 1×ATR (0 = tắt)
+
+breakout:
+  lookback_level: 20
+  min_vol_ratio: 2.0
+  min_body_pct: 0.6
+  min_range_atr: 1.2
+
+trap_check:
+  hold_candles: 3
+  entry_mode: wait          # early | wait | split
+  exit_on_trap: true
+  max_pullback_body_pct: 0.5
+  fail_below_level_atr: 0.25
+  min_follow_vol_ratio: 1.0
+  max_cvd_reversal: 0.5
+  oi_max_drop: 0.01
+  oi_trap_drop: 0.03
+
+risk:
+  risk_per_trade: 0.01
+  sl_atr: 1.5
+  tp_atr: 3.0
+  max_leverage: 5
+  max_positions: 3
+  daily_loss_limit: 0.03
+  max_consecutive_losses: 5
